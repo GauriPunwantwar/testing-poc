@@ -1,0 +1,68 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = 'testing-poc-html'
+        IMAGE_TAG  = 'latest'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                echo "Checking out the public GitHub repo..."
+                git branch: 'main',
+                    url: 'https://github.com/GauriPunwantwar/testing-poc.git'
+            }
+        }
+
+        stage('Prepare Dockerfile') {
+            steps {
+                echo "Creating Dockerfile..."
+                script {
+                    writeFile file: 'Dockerfile', text: '''
+                    FROM nginx:alpine
+                    COPY index.html /usr/share/nginx/html/index.html
+                    EXPOSE 80
+                    CMD ["nginx", "-g", "daemon off;"]
+                    '''
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                echo "Building Docker image..."
+                sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} ."
+            }
+        }
+
+        stage('Run Docker Container') {
+            steps {
+                echo "Running Docker container..."
+                // Stop any existing container with the same name
+                sh "docker rm -f ${IMAGE_NAME} || true"
+                // Run container
+                sh "docker run -d --name ${IMAGE_NAME} -p 8081:80 ${IMAGE_NAME}:${IMAGE_TAG}"
+            }
+        }
+
+        stage('Archive Artifact') {
+            steps {
+                echo "Archiving index.html..."
+                archiveArtifacts artifacts: 'index.html', allowEmptyArchive: false
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Pipeline completed successfully! Access your app at http://<JENKINS_HOST>:8080"
+        }
+        failure {
+            echo "Pipeline failed."
+        }
+        always {
+            echo "Cleaning up..."
+        }
+    }
+}
